@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
-  title: TaskFlow API (Auth & Users)
+  title: TaskFlow API
   version: 1.0.0
   description: |
-    Minimal TaskFlow backend covering authentication and user profiles.
+    TaskFlow backend covering authentication, projects, tasks, activity, and notifications.
     All endpoints return a consistent envelope: `{ success: true, data }` on
     success and `{ success: false, error: { code, message, details? } }` on failure.
 servers:
@@ -11,6 +11,10 @@ servers:
 tags:
   - name: Auth
   - name: Users
+  - name: Projects
+  - name: Tasks
+  - name: Notifications
+  - name: Dashboard
   - name: Health
 paths:
   /health:
@@ -158,13 +162,404 @@ paths:
                 error:
                   code: EMAIL_ALREADY_REGISTERED
                   message: An account with this email already exists
+  /api/v1/projects:
+    get:
+      tags: [Projects]
+      summary: List projects visible to the current user
+      description: Members see projects they belong to. Admins see every project. Soft-deleted projects are omitted.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: pageSize
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 160 }
+          description: Case-insensitive match on project name
+        - in: query
+          name: sortBy
+          schema: { type: string, enum: [name, createdAt, updatedAt], default: updatedAt }
+        - in: query
+          name: sortOrder
+          schema: { type: string, enum: [asc, desc], default: desc }
+      responses:
+        '200':
+          description: Paginated project list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectListResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Projects]
+      summary: Create a project
+      description: The creator is added as a project member automatically.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateProjectRequest' }
+            example:
+              name: Website redesign
+              description: Refresh the marketing site
+      responses:
+        '201':
+          description: Project created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectDetailsResponse' }
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/projects/{projectId}:
+    get:
+      tags: [Projects]
+      summary: Get project details with members
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Project details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectDetailsResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Projects]
+      summary: Update a project
+      description: Only the project creator or an admin can update a project.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProjectRequest' }
+            example:
+              name: Website redesign v2
+      responses:
+        '200':
+          description: Updated project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Projects]
+      summary: Soft-delete a project
+      description: Only the project creator or an admin can delete a project. History is kept.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Project deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeletedProjectResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/projects/{projectId}/members:
+    post:
+      tags: [Projects]
+      summary: Add a project member
+      description: Only the project creator or an admin can add members. Provide userId or email.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddProjectMemberRequest' }
+            example:
+              email: bob@example.com
+      responses:
+        '201':
+          description: Member added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectMemberResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: User is already a member
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /api/v1/projects/{projectId}/members/{userId}:
+    delete:
+      tags: [Projects]
+      summary: Remove a project member
+      description: Only the project creator or an admin can remove members. The creator cannot be removed.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - in: path
+          name: userId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Member removed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemovedMemberResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/dashboard:
+    get:
+      tags: [Dashboard]
+      summary: Dashboard statistics for the current user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Project and task overview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashboardResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/projects/{projectId}/tasks:
+    get:
+      tags: [Tasks]
+      summary: List tasks in a project
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - in: query
+          name: status
+          schema: { type: string, enum: [TODO, IN_PROGRESS, COMPLETED] }
+        - in: query
+          name: priority
+          schema: { type: string, enum: [LOW, MEDIUM, HIGH] }
+        - in: query
+          name: assigneeId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: pageSize
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: Paginated tasks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskListResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Tasks]
+      summary: Create a task in a project
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTaskRequest' }
+            example:
+              title: Write homepage copy
+              priority: HIGH
+              dueDate: '2026-12-31'
+      responses:
+        '201':
+          description: Task created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskDetailsResponse' }
+        '400':
+          description: Validation failed or assignee is not a project member
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/tasks/{taskId}:
+    get:
+      tags: [Tasks]
+      summary: Get task details with assignee, project, and activity history
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Task details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskDetailsResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Tasks]
+      summary: Update a task
+      description: Any project member can edit a task. Assignment writes an outbox event for notifications.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTaskRequest' }
+            example:
+              status: IN_PROGRESS
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskDetailsResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [Tasks]
+      summary: Soft-delete a task
+      description: Only the task creator, project creator, or an admin can delete a task.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Task deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeletedProjectResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/notifications:
+    get:
+      tags: [Notifications]
+      summary: List in-app notifications for the current user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Recent notifications
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationListResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/notifications/{notificationId}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: notificationId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Notification updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  parameters:
+    ProjectId:
+      in: path
+      name: projectId
+      required: true
+      schema: { type: string, format: uuid }
+    TaskId:
+      in: path
+      name: taskId
+      required: true
+      schema: { type: string, format: uuid }
   responses:
+    Forbidden:
+      description: Authenticated but not allowed to perform this action
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            success: false
+            error:
+              code: FORBIDDEN
+              message: You do not have access to this project
+    NotFound:
+      description: Resource was not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            success: false
+            error:
+              code: NOT_FOUND
+              message: Project not found
     Unauthorized:
       description: |
         Missing, invalid, or expired token. Error codes: `UNAUTHENTICATED`,
@@ -248,6 +643,238 @@ components:
             code: { type: string, example: VALIDATION_ERROR }
             message: { type: string, example: Request validation failed }
             details: {}
+    CreateProjectRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160, example: Website redesign }
+        description: { type: string, maxLength: 2000, nullable: true, example: Refresh the marketing site }
+    UpdateProjectRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: string, maxLength: 2000, nullable: true }
+    AddProjectMemberRequest:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        email: { type: string, format: email }
+    Project:
+      type: object
+      required: [id, name, description, createdById, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        createdById: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ProjectMember:
+      type: object
+      required: [userId, email, name, role, joinedAt]
+      properties:
+        userId: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { type: string, enum: [ADMIN, MEMBER] }
+        joinedAt: { type: string, format: date-time }
+    ProjectDetails:
+      allOf:
+        - $ref: '#/components/schemas/Project'
+        - type: object
+          required: [members]
+          properties:
+            members:
+              type: array
+              items: { $ref: '#/components/schemas/ProjectMember' }
+    ProjectResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: '#/components/schemas/Project' }
+    ProjectDetailsResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: '#/components/schemas/ProjectDetails' }
+    ProjectMemberResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: '#/components/schemas/ProjectMember' }
+    ProjectListResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items, pagination]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Project' }
+            pagination:
+              type: object
+              required: [page, pageSize, total, totalPages]
+              properties:
+                page: { type: integer }
+                pageSize: { type: integer }
+                total: { type: integer }
+                totalPages: { type: integer }
+    DeletedProjectResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+    RemovedMemberResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [projectId, userId]
+          properties:
+            projectId: { type: string, format: uuid }
+            userId: { type: string, format: uuid }
+    CreateTaskRequest:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, nullable: true }
+        status: { type: string, enum: [TODO, IN_PROGRESS, COMPLETED] }
+        priority: { type: string, enum: [LOW, MEDIUM, HIGH] }
+        dueDate: { type: string, format: date, nullable: true }
+        assigneeId: { type: string, format: uuid, nullable: true }
+    UpdateTaskRequest:
+      type: object
+      minProperties: 1
+      properties:
+        title: { type: string }
+        description: { type: string, nullable: true }
+        status: { type: string, enum: [TODO, IN_PROGRESS, COMPLETED] }
+        priority: { type: string, enum: [LOW, MEDIUM, HIGH] }
+        dueDate: { type: string, format: date, nullable: true }
+        assigneeId: { type: string, format: uuid, nullable: true }
+    Task:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        status: { type: string, enum: [TODO, IN_PROGRESS, COMPLETED] }
+        priority: { type: string, enum: [LOW, MEDIUM, HIGH] }
+        dueDate: { type: string, format: date, nullable: true }
+        assigneeId: { type: string, format: uuid, nullable: true }
+        createdById: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        assignee:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            email: { type: string, format: email }
+    TaskActivity:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        taskId: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        actorName: { type: string }
+        action: { type: string }
+        fieldName: { type: string, nullable: true }
+        oldValue: { type: string, nullable: true }
+        newValue: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    TaskDetails:
+      allOf:
+        - $ref: '#/components/schemas/Task'
+        - type: object
+          properties:
+            project:
+              type: object
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string }
+                createdById: { type: string, format: uuid }
+            activities:
+              type: array
+              items: { $ref: '#/components/schemas/TaskActivity' }
+    TaskDetailsResponse:
+      type: object
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: '#/components/schemas/TaskDetails' }
+    TaskListResponse:
+      type: object
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Task' }
+            pagination:
+              type: object
+              properties:
+                page: { type: integer }
+                pageSize: { type: integer }
+                total: { type: integer }
+                totalPages: { type: integer }
+    DashboardResponse:
+      type: object
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          properties:
+            projectCount: { type: integer }
+            taskCount: { type: integer }
+            assignedToMe: { type: integer }
+            overdue: { type: integer }
+            tasksByStatus:
+              type: object
+              properties:
+                TODO: { type: integer }
+                IN_PROGRESS: { type: integer }
+                COMPLETED: { type: integer }
+    Notification:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [TASK_ASSIGNED, TASK_DUE] }
+        title: { type: string }
+        message: { type: string }
+        taskId: { type: string, format: uuid, nullable: true }
+        readAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+    NotificationResponse:
+      type: object
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: '#/components/schemas/Notification' }
+    NotificationListResponse:
+      type: object
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Notification' }
     HealthResponse:
       type: object
       properties:

@@ -5,7 +5,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'TaskFlow',
-  description: 'TaskFlow account management',
+  description: 'TaskFlow project and task management',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

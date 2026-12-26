@@ -32,6 +32,11 @@ export class SequelizeUserRepository implements UserRepository {
     return model ? toDomainUser(model) : null;
   }
 
+  async findByEmail(email: string): Promise<User | null> {
+    const model = await UserModel.findOne({ where: { email } });
+    return model ? toDomainUser(model) : null;
+  }
+
   async findCredentialsByEmail(email: string): Promise<UserCredentials | null> {
     const model = await UserModel.findOne({
       where: { email },

@@ -170,6 +170,7 @@ export function useAuth() {
       user: state.user,
       status: state.status,
       sessionMessage: state.sessionMessage,
+      token: state.token,
       login: state.login,
       register: state.register,
       logout: state.logout,

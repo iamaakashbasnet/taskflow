@@ -1,5 +1,5 @@
-import { ProfilePage } from '@/views/ProfilePage';
+import { DashboardPage } from '@/views/DashboardPage';
 
 export default function Page() {
-  return <ProfilePage />;
+  return <DashboardPage />;
 }

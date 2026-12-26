@@ -20,6 +20,7 @@ export interface UpdateUserProfileInput {
 
 export interface UserRepository {
   findById(id: string): Promise<User | null>;
+  findByEmail(email: string): Promise<User | null>;
   findCredentialsByEmail(email: string): Promise<UserCredentials | null>;
   findActorById(id: string): Promise<Actor | null>;
   create(input: CreateUserInput): Promise<User>;

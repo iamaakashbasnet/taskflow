@@ -71,7 +71,7 @@ export function LoginPage() {
         <h1 className="mb-1.5 text-[1.65rem] font-bold leading-tight tracking-[-0.02em] max-[420px]:text-[1.45rem]">
           Welcome back
         </h1>
-        <p className="mb-6 text-[0.95rem] text-slate-500">Sign in to view and update your account.</p>
+        <p className="mb-6 text-[0.95rem] text-slate-500">Sign in to manage projects and tasks.</p>
 
         {sessionMessage && <Alert tone="info">{sessionMessage}</Alert>}
         {formError && <Alert tone="error">{formError}</Alert>}
