@@ -72,7 +72,10 @@ export function DashboardPage() {
               {dashboard.recentlyUpdatedTasks.map((task) => (
                 <li key={task.id} className="flex items-start justify-between gap-3">
                   <div>
-                    <Link className="font-medium text-indigo-600 hover:underline" href={`/tasks/${task.id}`}>
+                    <Link
+                      className="font-medium text-indigo-600 hover:underline"
+                      href={`/projects/${task.projectId}?task=${task.id}`}
+                    >
                       {task.title}
                     </Link>
                     <p className="text-xs text-slate-500">{task.projectName}</p>

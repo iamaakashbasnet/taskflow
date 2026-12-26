@@ -103,9 +103,32 @@ export function StatusBadge({ value }: { value: string }) {
     MEDIUM: 'bg-amber-50 text-amber-800',
     HIGH: 'bg-red-50 text-red-700',
   };
+  const labels: Record<string, string> = {
+    TODO: 'To do',
+    IN_PROGRESS: 'In progress',
+    COMPLETED: 'Done',
+    LOW: 'Low',
+    MEDIUM: 'Medium',
+    HIGH: 'High',
+  };
   return (
     <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${tones[value] ?? 'bg-slate-100 text-slate-700'}`}>
-      {value.replace('_', ' ')}
+      {labels[value] ?? value.replace('_', ' ')}
     </span>
+  );
+}
+
+export function PriorityMark({ value }: { value: string }) {
+  const tones: Record<string, string> = {
+    LOW: 'bg-slate-400',
+    MEDIUM: 'bg-amber-500',
+    HIGH: 'bg-red-500',
+  };
+  return (
+    <span
+      className={`inline-block h-2 w-2 rounded-full ${tones[value] ?? 'bg-slate-400'}`}
+      title={value === 'HIGH' ? 'High priority' : value === 'MEDIUM' ? 'Medium priority' : 'Low priority'}
+      aria-hidden="true"
+    />
   );
 }

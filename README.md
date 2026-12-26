@@ -252,4 +252,4 @@ If publishing fails, the outbox row stays unpublished and the next relay cycle t
 - `pino` / `pino-http` — logging
 - `dotenv` — environment files
 - `swagger-ui-express` / `yaml` — API docs
-- Next.js, React, Zustand, Tailwind — frontend
+- Next.js, React, Zustand, Tailwind, dnd-kit — frontend

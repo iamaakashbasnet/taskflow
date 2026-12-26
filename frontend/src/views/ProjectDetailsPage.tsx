@@ -1,87 +1,156 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert } from '@/components/Feedback';
-import { Button, Card, PageHeader, SelectField, StatusBadge } from '@/components/ui';
+import { KanbanBoard } from '@/components/KanbanBoard';
+import { MembersDrawer } from '@/components/MembersDrawer';
+import { TaskDrawer } from '@/components/TaskDrawer';
+import { Button, PageHeader, SelectField } from '@/components/ui';
 import { ApiError } from '@/lib/api';
-import {
-  addProjectMember,
-  deleteProject,
-  getProject,
-  listProjectTasks,
-  removeProjectMember,
-} from '@/lib/taskflowApi';
+import { deleteProject, getProject, listAllProjectTasks, updateTask } from '@/lib/taskflowApi';
+import { isTaskStatus } from '@/lib/taskLabels';
+import { getInitials } from '@/lib/validation';
 import { useAuth } from '@/stores/authStore';
-import type { ProjectDetails, Task, TaskPriority, TaskStatus } from '@/types';
+import type { ProjectDetails, Task, TaskDetails, TaskPriority, TaskStatus } from '@/types';
 
 export function ProjectDetailsPage({ projectId }: { projectId: string }) {
   const { token, user } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [project, setProject] = useState<ProjectDetails | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [status, setStatus] = useState<TaskStatus | ''>('');
   const [priority, setPriority] = useState<TaskPriority | ''>('');
   const [assigneeId, setAssigneeId] = useState('');
-  const [memberEmail, setMemberEmail] = useState('');
+  const [query, setQuery] = useState('');
+  const [membersOpen, setMembersOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const selectedTaskId = searchParams.get('task');
+  const createParam = searchParams.get('create');
+  const createStatus: TaskStatus | null = createParam
+    ? isTaskStatus(createParam)
+      ? createParam
+      : 'TODO'
+    : null;
 
   const canManage = Boolean(
     user && project && (user.role === 'ADMIN' || user.id === project.createdById),
   );
 
-  const load = async () => {
+  const boardPath = `/projects/${projectId}`;
+
+  const openTask = useCallback(
+    (taskId: string) => {
+      router.replace(`${boardPath}?task=${taskId}`, { scroll: false });
+    },
+    [boardPath, router],
+  );
+
+  const openCreate = useCallback(
+    (status: TaskStatus = 'TODO') => {
+      router.replace(`${boardPath}?create=${status}`, { scroll: false });
+    },
+    [boardPath, router],
+  );
+
+  const closeDrawer = useCallback(() => {
+    router.replace(boardPath, { scroll: false });
+  }, [boardPath, router]);
+
+  const load = useCallback(async () => {
     if (!token) return;
     setLoading(true);
     try {
-      const [details, taskResult] = await Promise.all([
+      const [details, items] = await Promise.all([
         getProject(token, projectId),
-        listProjectTasks(token, projectId, { status, priority, assigneeId }),
+        listAllProjectTasks(token, projectId, { priority, assigneeId }),
       ]);
       setProject(details);
-      setTasks(taskResult.items);
+      setTasks(items);
       setError(null);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : 'Unable to load the project.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [token, projectId, priority, assigneeId]);
+
+  const refreshTasks = useCallback(async () => {
+    if (!token) return;
+    const items = await listAllProjectTasks(token, projectId, { priority, assigneeId });
+    setTasks(items);
+  }, [token, projectId, priority, assigneeId]);
 
   useEffect(() => {
     void load();
-    // Reload when filters change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, projectId, status, priority, assigneeId]);
+  }, [load]);
 
-  const handleAddMember = async (event: FormEvent) => {
-    event.preventDefault();
+  const visibleTasks = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    if (!term) return tasks;
+    return tasks.filter(
+      (task) =>
+        task.title.toLowerCase().includes(term) ||
+        (task.assignee?.name.toLowerCase().includes(term) ?? false),
+    );
+  }, [tasks, query]);
+
+  const mergeTask = (updated: TaskDetails | Task) => {
+    setTasks((current) => {
+      const next = current.some((task) => task.id === updated.id)
+        ? current.map((task) => (task.id === updated.id ? { ...task, ...updated } : task))
+        : [updated, ...current];
+      return next;
+    });
+  };
+
+  const handleMove = async (taskId: string, status: TaskStatus) => {
     if (!token) return;
+    const previous = tasks.find((task) => task.id === taskId);
+    if (!previous) return;
+    setTasks((current) => current.map((task) => (task.id === taskId ? { ...task, status } : task)));
     try {
-      await addProjectMember(token, projectId, memberEmail.trim());
-      setMemberEmail('');
-      await load();
+      const updated = await updateTask(token, taskId, { status });
+      mergeTask(updated);
+      await refreshTasks();
+      setError(null);
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : 'Unable to add the member.');
+      setTasks((current) => current.map((task) => (task.id === taskId ? previous : task)));
+      setError(caught instanceof ApiError ? caught.message : 'Unable to move the task.');
     }
   };
 
-  if (loading) return <p className="text-slate-500">Loading project...</p>;
+  if (loading && !project) return <p className="text-slate-500">Loading project...</p>;
   if (error && !project) return <Alert>{error}</Alert>;
-  if (!project) return null;
+  if (!project || !user || !token) return null;
 
   return (
-    <div>
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title={project.name}
-        subtitle={project.description || 'No description'}
+        subtitle={project.description || 'Drag tasks between columns, or open a card to edit it.'}
         actions={
           <>
-            <Link href={`/projects/${project.id}/tasks/new`}>
-              <Button type="button">New task</Button>
-            </Link>
+            <div className="flex items-center -space-x-2">
+              {project.members.slice(0, 4).map((member) => (
+                <span
+                  key={member.userId}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-indigo-100 text-[0.65rem] font-bold text-indigo-700"
+                  title={member.name}
+                >
+                  {getInitials(member.name)}
+                </span>
+              ))}
+            </div>
+            <Button type="button" variant="secondary" onClick={() => setMembersOpen(true)}>
+              Members
+            </Button>
+            <Button type="button" onClick={() => openCreate('TODO')}>
+              New task
+            </Button>
             {canManage && (
               <>
                 <Link href={`/projects/${project.id}/edit`}>
@@ -106,108 +175,75 @@ export function ProjectDetailsPage({ projectId }: { projectId: string }) {
         }
       />
       {error && <Alert>{error}</Alert>}
-      <div className="grid gap-4 min-[761px]:grid-cols-[minmax(0,1fr)_280px]">
-        <Card>
-          <div className="mb-4 grid gap-3 min-[761px]:grid-cols-3">
-            <SelectField
-              label="Status"
-              id="filter-status"
-              value={status}
-              onChange={(event) => setStatus(event.target.value as TaskStatus | '')}
-            >
-              <option value="">All</option>
-              <option value="TODO">To do</option>
-              <option value="IN_PROGRESS">In progress</option>
-              <option value="COMPLETED">Completed</option>
-            </SelectField>
-            <SelectField
-              label="Priority"
-              id="filter-priority"
-              value={priority}
-              onChange={(event) => setPriority(event.target.value as TaskPriority | '')}
-            >
-              <option value="">All</option>
-              <option value="LOW">Low</option>
-              <option value="MEDIUM">Medium</option>
-              <option value="HIGH">High</option>
-            </SelectField>
-            <SelectField
-              label="Assignee"
-              id="filter-assignee"
-              value={assigneeId}
-              onChange={(event) => setAssigneeId(event.target.value)}
-            >
-              <option value="">All</option>
-              {project.members.map((member) => (
-                <option key={member.userId} value={member.userId}>
-                  {member.name}
-                </option>
-              ))}
-            </SelectField>
-          </div>
-          {tasks.length === 0 ? (
-            <p className="text-sm text-slate-500">No tasks match these filters.</p>
-          ) : (
-            <ul className="grid gap-3">
-              {tasks.map((task) => (
-                <li key={task.id} className="rounded-lg border border-slate-100 p-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <Link className="font-semibold text-indigo-600 hover:underline" href={`/tasks/${task.id}`}>
-                      {task.title}
-                    </Link>
-                    <StatusBadge value={task.status} />
-                  </div>
-                  <p className="mt-1 text-sm text-slate-500">
-                    {task.assignee?.name ?? 'Unassigned'} · {task.priority}
-                    {task.dueDate ? ` · due ${task.dueDate}` : ''}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card>
-          <h2 className="mb-3 font-bold">Members</h2>
-          <ul className="mb-4 grid gap-2">
-            {project.members.map((member) => (
-              <li key={member.userId} className="flex items-center justify-between gap-2 text-sm">
-                <span>
-                  {member.name}
-                  <span className="block text-xs text-slate-500">{member.email}</span>
-                </span>
-                {canManage && member.userId !== project.createdById && (
-                  <button
-                    type="button"
-                    className="text-xs font-semibold text-red-600"
-                    onClick={async () => {
-                      if (!token) return;
-                      await removeProjectMember(token, project.id, member.userId);
-                      await load();
-                    }}
-                  >
-                    Remove
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-          {canManage && (
-            <form className="grid gap-2" onSubmit={handleAddMember}>
-              <input
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                type="email"
-                placeholder="member@example.com"
-                value={memberEmail}
-                onChange={(event) => setMemberEmail(event.target.value)}
-                required
-              />
-              <Button type="submit" variant="secondary">
-                Add member
-              </Button>
-            </form>
-          )}
-        </Card>
+      <div className="mb-4 grid gap-3 min-[761px]:grid-cols-[minmax(0,1fr)_180px_200px]">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[0.87rem] font-semibold text-slate-900">Search</span>
+          <input
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-slate-900 outline-none focus:border-indigo-600 focus:ring-[3px] focus:ring-indigo-600/15"
+            placeholder="Search tasks"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <SelectField
+          label="Priority"
+          id="filter-priority"
+          value={priority}
+          onChange={(event) => setPriority(event.target.value as TaskPriority | '')}
+        >
+          <option value="">All</option>
+          <option value="LOW">Low</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="HIGH">High</option>
+        </SelectField>
+        <SelectField
+          label="Assignee"
+          id="filter-assignee"
+          value={assigneeId}
+          onChange={(event) => setAssigneeId(event.target.value)}
+        >
+          <option value="">All</option>
+          {project.members.map((member) => (
+            <option key={member.userId} value={member.userId}>
+              {member.name}
+            </option>
+          ))}
+        </SelectField>
       </div>
+      <KanbanBoard tasks={visibleTasks} onOpen={openTask} onCreate={openCreate} onMove={handleMove} />
+      {membersOpen && (
+        <MembersDrawer
+          project={project}
+          token={token}
+          canManage={canManage}
+          onClose={() => setMembersOpen(false)}
+          onChanged={load}
+        />
+      )}
+      {(selectedTaskId || createStatus) && (
+        <TaskDrawer
+          token={token}
+          user={user}
+          projectId={project.id}
+          members={project.members}
+          taskId={selectedTaskId}
+          createStatus={createStatus}
+          onClose={closeDrawer}
+          onCreated={(created) => {
+            mergeTask(created);
+            void refreshTasks();
+            openTask(created.id);
+          }}
+          onChanged={(updated) => {
+            mergeTask(updated);
+            void refreshTasks();
+          }}
+          onDeleted={(taskId) => {
+            setTasks((current) => current.filter((task) => task.id !== taskId));
+            closeDrawer();
+          }}
+        />
+      )}
     </div>
   );
 }

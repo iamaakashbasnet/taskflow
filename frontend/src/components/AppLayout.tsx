@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@/stores/authStore';
 import { Brand } from '@/components/Brand';
@@ -12,8 +12,10 @@ import type { NotificationItem } from '@/types';
 export function AppLayout({ children }: { children: ReactNode }) {
   const { user, token, logout } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [open, setOpen] = useState(false);
+  const isBoard = /^\/projects\/[^/]+$/.test(pathname);
 
   useEffect(() => {
     if (!token) return;
@@ -110,7 +112,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <Link href="/profile">Profile</Link>
         </nav>
       </header>
-      <main className="mx-auto w-full max-w-[1080px] px-4 pb-10 pt-5 md:px-6 md:pb-12 md:pt-8">
+      <main
+        className={
+          isBoard
+            ? 'flex w-full flex-1 flex-col px-4 pb-4 pt-4 md:px-6'
+            : 'mx-auto w-full max-w-[1080px] px-4 pb-10 pt-5 md:px-6 md:pb-12 md:pt-8'
+        }
+      >
         {children}
       </main>
     </div>

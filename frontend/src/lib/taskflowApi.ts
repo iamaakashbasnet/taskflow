@@ -73,14 +73,42 @@ export function removeProjectMember(
 export function listProjectTasks(
   token: string,
   projectId: string,
-  query: { status?: TaskStatus | ''; priority?: TaskPriority | ''; assigneeId?: string } = {},
+  query: {
+    status?: TaskStatus | '';
+    priority?: TaskPriority | '';
+    assigneeId?: string;
+    page?: number;
+    pageSize?: number;
+  } = {},
 ): Promise<{ items: Task[]; pagination: Pagination }> {
   const params = new URLSearchParams();
   if (query.status) params.set('status', query.status);
   if (query.priority) params.set('priority', query.priority);
   if (query.assigneeId) params.set('assigneeId', query.assigneeId);
+  if (query.page) params.set('page', String(query.page));
+  if (query.pageSize) params.set('pageSize', String(query.pageSize));
   const suffix = params.size > 0 ? `?${params.toString()}` : '';
   return apiRequest(`/projects/${projectId}/tasks${suffix}`, { token });
+}
+
+export async function listAllProjectTasks(
+  token: string,
+  projectId: string,
+  query: { status?: TaskStatus | ''; priority?: TaskPriority | ''; assigneeId?: string } = {},
+): Promise<Task[]> {
+  const items: Task[] = [];
+  let page = 1;
+
+  for (;;) {
+    const result = await listProjectTasks(token, projectId, { ...query, page, pageSize: 100 });
+    items.push(...result.items);
+    if (result.pagination.totalPages === 0 || page >= result.pagination.totalPages) {
+      break;
+    }
+    page += 1;
+  }
+
+  return items;
 }
 
 export function createTask(
