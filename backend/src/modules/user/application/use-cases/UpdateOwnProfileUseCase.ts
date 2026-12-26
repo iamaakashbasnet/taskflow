@@ -1,44 +1,20 @@
 import { ConflictError, NotFoundError } from '@/shared/errors';
-import { normalizeEmail, type User, type UserRole } from '@/modules/user/user.entity';
-import type { UpdateUserProfileInput, UserRepository } from '@/modules/user/user.repository';
+import { toUserDto, type UserDto } from '@/modules/user/application/dto/UserDto';
+import { normalizeEmail } from '@/modules/user/domain/entities/User';
+import type {
+  UpdateUserProfileInput,
+  UserRepository,
+} from '@/modules/user/domain/repositories/UserRepository';
 
 export interface UpdateOwnProfileInput {
   name?: string;
   email?: string;
 }
 
-export interface UserDto {
-  id: string;
-  email: string;
-  name: string;
-  role: UserRole;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export function toUserDto(user: User): UserDto {
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-    createdAt: user.createdAt.toISOString(),
-    updatedAt: user.updatedAt.toISOString(),
-  };
-}
-
-export class UserService {
+export class UpdateOwnProfileUseCase {
   constructor(private readonly users: UserRepository) {}
 
-  async getOwnProfile(userId: string): Promise<UserDto> {
-    const user = await this.users.findById(userId);
-    if (!user) {
-      throw new NotFoundError('User not found');
-    }
-    return toUserDto(user);
-  }
-
-  async updateOwnProfile(userId: string, input: UpdateOwnProfileInput): Promise<UserDto> {
+  async execute(userId: string, input: UpdateOwnProfileInput): Promise<UserDto> {
     const existing = await this.users.findById(userId);
     if (!existing) {
       throw new NotFoundError('User not found');

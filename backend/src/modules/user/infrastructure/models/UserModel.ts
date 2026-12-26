@@ -1,5 +1,5 @@
 import { DataTypes, Model, type CreationOptional, type InferAttributes, type InferCreationAttributes } from 'sequelize';
-import type { UserRole } from '@/modules/user/user.entity';
+import type { UserRole } from '@/modules/user/domain/entities/User';
 import { sequelize } from '@/shared/database';
 
 export class UserModel extends Model<

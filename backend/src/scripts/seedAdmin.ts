@@ -1,6 +1,6 @@
 import { env } from '@/config/env';
 import { seedAdmin } from '@/database/seeders/adminSeeder';
-import { SequelizeUserRepository } from '@/modules/user/user.sequelize-repository';
+import { SequelizeUserRepository } from '@/modules/user/infrastructure/repositories/SequelizeUserRepository';
 import { sequelize } from '@/shared/database';
 import { logger } from '@/shared/logger';
 

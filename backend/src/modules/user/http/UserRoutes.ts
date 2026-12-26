@@ -1,7 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { validate } from '@/shared/http/validate';
-import type { UserController } from '@/modules/user/user.controller';
-import { updateProfileSchema } from '@/modules/user/user.schema';
+import type { UserController } from '@/modules/user/http/UserController';
+import { updateProfileSchema } from '@/modules/user/http/UserSchemas';
 
 export function createUserRouter(controller: UserController, authenticate: RequestHandler): Router {
   const router = Router();

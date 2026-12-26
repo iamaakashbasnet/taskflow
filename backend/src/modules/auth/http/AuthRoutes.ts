@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { validate } from '@/shared/http/validate';
-import type { AuthController } from '@/modules/auth/auth.controller';
-import { loginUserSchema, registerUserSchema } from '@/modules/auth/auth.schema';
+import type { AuthController } from '@/modules/auth/http/AuthController';
+import { loginUserSchema, registerUserSchema } from '@/modules/auth/http/AuthSchemas';
 
 export function createAuthRouter(controller: AuthController): Router {
   const router = Router();

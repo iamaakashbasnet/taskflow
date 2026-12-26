@@ -6,14 +6,12 @@ import pinoHttp from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
 import { env } from '@/config/env';
-import { AuthController } from '@/modules/auth/auth.controller';
-import { createAuthenticateMiddleware } from '@/modules/auth/auth.middleware';
-import { createAuthRouter } from '@/modules/auth/auth.routes';
-import { AuthService } from '@/modules/auth/auth.service';
-import { UserController } from '@/modules/user/user.controller';
-import { createUserRouter } from '@/modules/user/user.routes';
-import { SequelizeUserRepository } from '@/modules/user/user.sequelize-repository';
-import { UserService } from '@/modules/user/user.service';
+import { AuthControllerFactory } from '@/modules/auth/application/factories/AuthControllerFactory';
+import { createAuthenticateMiddleware } from '@/modules/auth/http/AuthMiddleware';
+import { createAuthRouter } from '@/modules/auth/http/AuthRoutes';
+import { UserControllerFactory } from '@/modules/user/application/factories/UserControllerFactory';
+import { SequelizeUserRepository } from '@/modules/user/infrastructure/repositories/SequelizeUserRepository';
+import { createUserRouter } from '@/modules/user/http/UserRoutes';
 import { sequelize } from '@/shared/database';
 import { logger } from '@/shared/logger';
 import { corsMiddleware } from '@/shared/http/cors';
@@ -25,7 +23,7 @@ function loadOpenApiDocument(): Record<string, unknown> {
   return YAML.parse(readFileSync(specPath, 'utf8')) as Record<string, unknown>;
 }
 
-/** Builds the Express application and wires repositories, services and controllers. */
+/** Builds the Express application and wires repositories, use cases and controllers. */
 export function createApp(): Express {
   const app = express();
 
@@ -55,20 +53,21 @@ export function createApp(): Express {
   app.use(createHealthRouter(sequelize));
 
   const userRepository = new SequelizeUserRepository();
-  const userService = new UserService(userRepository);
-  const authService = new AuthService(userRepository, {
+  const authModule = AuthControllerFactory.make({
+    userRepository,
     jwtSecret: env.JWT_SECRET,
     jwtExpiresIn: env.JWT_EXPIRES_IN,
     bcryptRounds: env.BCRYPT_ROUNDS,
   });
+  const userController = UserControllerFactory.make(userRepository);
 
   const apiRouter = Router();
-  apiRouter.use('/auth', createAuthRouter(new AuthController(authService)));
+  apiRouter.use('/auth', createAuthRouter(authModule.controller));
   apiRouter.use(
     '/users',
     createUserRouter(
-      new UserController(userService),
-      createAuthenticateMiddleware(authService),
+      userController,
+      createAuthenticateMiddleware(authModule.authenticateToken),
     ),
   );
   app.use('/api/v1', apiRouter);

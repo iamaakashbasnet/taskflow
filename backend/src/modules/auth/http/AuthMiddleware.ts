@@ -1,13 +1,15 @@
 import type { RequestHandler, Response } from 'express';
 import { UnauthenticatedError } from '@/shared/errors';
-import type { Actor } from '@/modules/user/user.entity';
-import type { AuthService } from '@/modules/auth/auth.service';
+import type { AuthenticateTokenUseCase } from '@/modules/auth/application/use-cases/AuthenticateTokenUseCase';
+import type { Actor } from '@/modules/user/domain/entities/User';
 
 /**
- * Extracts the Bearer token, verifies it through AuthService and stores the
- * resolved actor in `res.locals.actor`.
+ * Extracts the Bearer token, verifies it through AuthenticateTokenUseCase and
+ * stores the resolved actor in `res.locals.actor`.
  */
-export function createAuthenticateMiddleware(authService: AuthService): RequestHandler {
+export function createAuthenticateMiddleware(
+  authenticateToken: AuthenticateTokenUseCase,
+): RequestHandler {
   return async (request, response, next) => {
     const authorizationHeader = request.headers.authorization;
     if (!authorizationHeader) {
@@ -27,7 +29,7 @@ export function createAuthenticateMiddleware(authService: AuthService): RequestH
     }
 
     try {
-      const actor = await authService.authenticate(token);
+      const actor = await authenticateToken.execute(token);
       response.locals.actor = actor;
       next();
     } catch (error) {

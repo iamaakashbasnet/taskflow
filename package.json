@@ -18,5 +18,9 @@
     "db:seed": "npm run db:seed -w backend",
     "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
     "build": "npm run build -w backend && npm run build -w frontend"
+  },
+  "allowScripts": {
+    "@scarf/scarf@1.4.0": true,
+    "esbuild@0.28.2": true
   }
 }

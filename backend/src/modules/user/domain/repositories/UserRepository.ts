@@ -1,4 +1,4 @@
-import type { Actor, User, UserRole } from '@/modules/user/user.entity';
+import type { Actor, User, UserRole } from '@/modules/user/domain/entities/User';
 
 export interface UserCredentials {
   id: string;

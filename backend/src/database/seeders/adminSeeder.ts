@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
-import type { UserRepository } from '@/modules/user/user.repository';
-import { normalizeEmail } from '@/modules/user/user.entity';
+import type { UserRepository } from '@/modules/user/domain/repositories/UserRepository';
+import { normalizeEmail } from '@/modules/user/domain/entities/User';
 
 export interface SeedAdminConfig {
   name: string;

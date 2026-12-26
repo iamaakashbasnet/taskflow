@@ -1,13 +1,13 @@
 import { UniqueConstraintError } from 'sequelize';
-import type { Actor } from '@/modules/user/user.entity';
-import { User } from '@/modules/user/user.entity';
+import type { Actor } from '@/modules/user/domain/entities/User';
+import { User } from '@/modules/user/domain/entities/User';
 import type {
   CreateUserInput,
   UpdateUserProfileInput,
   UserCredentials,
   UserRepository,
-} from '@/modules/user/user.repository';
-import { UserModel } from '@/modules/user/user.model';
+} from '@/modules/user/domain/repositories/UserRepository';
+import { UserModel } from '@/modules/user/infrastructure/models/UserModel';
 import { ConflictError, NotFoundError } from '@/shared/errors';
 
 function toDomainUser(model: UserModel): User {
