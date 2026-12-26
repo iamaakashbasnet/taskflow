@@ -1,0 +1,259 @@
+openapi: 3.0.3
+info:
+  title: TaskFlow API (Auth & Users)
+  version: 1.0.0
+  description: |
+    Minimal TaskFlow backend covering authentication and user profiles.
+    All endpoints return a consistent envelope: `{ success: true, data }` on
+    success and `{ success: false, error: { code, message, details? } }` on failure.
+servers:
+  - url: /
+tags:
+  - name: Auth
+  - name: Users
+  - name: Health
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness check
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new account
+      description: Public registration always creates a MEMBER account. Any `role` sent in the body is ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+            example:
+              name: Alice Example
+              email: alice@example.com
+              password: Password123!
+      responses:
+        '201':
+          description: Account created; returns the profile and an access token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                success: false
+                error:
+                  code: VALIDATION_ERROR
+                  message: Request validation failed
+                  details:
+                    - path: password
+                      message: Password must be at least 8 characters
+        '409':
+          description: Email is already registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                success: false
+                error:
+                  code: EMAIL_ALREADY_REGISTERED
+                  message: An account with this email already exists
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+            example:
+              email: alice@example.com
+              password: Password123!
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          description: Invalid email or password
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                success: false
+                error:
+                  code: INVALID_CREDENTIALS
+                  message: Invalid email or password
+  /api/v1/users/me:
+    get:
+      tags: [Users]
+      summary: Get the authenticated user's profile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserResponse' }
+              example:
+                success: true
+                data:
+                  id: 3c4fc6d3-14b8-4ef2-aa0e-13c961938905
+                  email: alice@example.com
+                  name: Alice Example
+                  role: MEMBER
+                  createdAt: '2026-01-01T10:00:00.000Z'
+                  updatedAt: '2026-01-01T10:00:00.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [Users]
+      summary: Update the authenticated user's name and/or email
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProfileRequest' }
+            example:
+              name: Alice Updated
+              email: alice.updated@example.com
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserResponse' }
+        '400':
+          description: Validation failed (empty body or invalid values)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Email already belongs to another account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                success: false
+                error:
+                  code: EMAIL_ALREADY_REGISTERED
+                  message: An account with this email already exists
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthorized:
+      description: |
+        Missing, invalid, or expired token. Error codes: `UNAUTHENTICATED`,
+        `INVALID_TOKEN`, or `TOKEN_EXPIRED`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          examples:
+            expired:
+              summary: Expired token
+              value:
+                success: false
+                error:
+                  code: TOKEN_EXPIRED
+                  message: Your session has expired. Please sign in again.
+            missing:
+              summary: Missing token
+              value:
+                success: false
+                error:
+                  code: UNAUTHENTICATED
+                  message: Authentication is required
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120, example: Alice Example }
+        email: { type: string, format: email, maxLength: 255, example: alice@example.com }
+        password: { type: string, minLength: 8, maxLength: 128, example: Password123! }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, example: alice@example.com }
+        password: { type: string, example: Password123! }
+    UpdateProfileRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120, example: Alice Updated }
+        email: { type: string, format: email, maxLength: 255, example: alice.updated@example.com }
+    User:
+      type: object
+      required: [id, email, name, role, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { type: string, enum: [ADMIN, MEMBER] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    UserResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: '#/components/schemas/User' }
+    AuthResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [user, accessToken, tokenType, expiresInSeconds]
+          properties:
+            user: { $ref: '#/components/schemas/User' }
+            accessToken: { type: string, example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9... }
+            tokenType: { type: string, enum: [Bearer] }
+            expiresInSeconds: { type: integer, example: 3600 }
+    ErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success: { type: boolean, enum: [false] }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: VALIDATION_ERROR }
+            message: { type: string, example: Request validation failed }
+            details: {}
+    HealthResponse:
+      type: object
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          properties:
+            status: { type: string, example: ok }
+            timestamp: { type: string, format: date-time }

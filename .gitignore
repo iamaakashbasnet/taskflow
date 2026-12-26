@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.log
+.DS_Store
+.vite/
+frontend/.next/
+frontend/next-env.d.ts
+*.tsbuildinfo
+TASK.md
